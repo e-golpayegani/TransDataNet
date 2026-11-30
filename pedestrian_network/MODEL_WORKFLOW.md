@@ -43,16 +43,16 @@ Run commands from the pedestrian_network folder, with the city set in config.yml
    exists, those saved fields can be reused.
 5. Results are written to `model/pedestrian_volume_<city>_v1.0.gpkg`, with one
    `model_<name>` layer per selected MODELS entry, plus `model_comparison`.
-   The current entries create `model_closeness` and `model_poi`. Adding models
+   The current entries create `model_closeness` and `model_buffer_poi` by default. Adding models
    named `poi_retail` and `poi_hotels`, for example, also creates layers
    `model_poi_retail` and `model_poi_hotels`; supply their own fitted coefficients.
    Every layer retains the same segment_id and street geometries. The shared
    network stores collected predictors; predictions are in the final layers.
-   Before sDNA is available, `python pedestrian_volume.py --models poi` runs
+   Before sDNA is available, `python pedestrian_volume.py --models buffer_poi` runs
    only the POI model without requiring or automatically importing sDNA results.
    No street is removed for missing predictors. Rerun pedestrian_volume.py
    whenever sDNA data or model settings change; exported layers are snapshots.
-6. Open the model_comparison layer in QGIS to compare `PV_closeness` and `PV_poi` on the
+6. Open the model_comparison layer in QGIS to compare `PV_closeness` and `PV_buffer_poi` on the
    same street. All `PV_<name>` predictions are rounded whole numbers. There
    are no duplicate unrounded, linear-predictor or `_count` output fields.
    Integer differences are generated for every pair of selected models and
@@ -63,7 +63,7 @@ Run commands from the pedestrian_network folder, with the city set in config.yml
 Each MODELS entry in pedestrian_volume.py represents a separate fitted model
 with its own intercept, coefficients and transformations. Existing values are
 carried over from the previous script: closeness uses 6.263 + 0.904*NQPDA500;
-POI uses 6.923 + 0.008*retail/services density + 0.095*hotel density, where density
+The buffer POI model uses 6.923 + 0.008*retail/services density + 0.095*hotel density, where density
 is count/(length_km*10). Confirm these match the fitted models before interpreting
 predictions. Additional POI models require their own fitted coefficients; do not
 reuse a combined-model intercept after arbitrarily removing predictors.
@@ -97,9 +97,9 @@ running model calculations. There is no separate model_network.py module.
 ## Adding more fitted POI models
 
 Add each fitted specification as a uniquely named entry in MODELS in
-pedestrian_volume.py, using the same structure as poi. Each entry needs its own
+pedestrian_volume.py, using the same structure as `buffer_poi`. Each entry needs its own
 intercept and variables (source_col, coefficient, transform). Omit requires_sdna
 or set it to false for POI-only models. Do not change existing model coefficients
-to invent an additional model. The default command runs all entries; --models
+to invent an additional model. The default command runs `closeness` and `buffer_poi`; --models
 can select their names. The results file contains exactly the selected model
 layers plus model_comparison, so a rerun does not retain stale layers.

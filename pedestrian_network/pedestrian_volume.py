@@ -26,6 +26,7 @@ from src.utils.config_loader import config_data
 CITY = config_data["city_name"]
 MODEL_DIR = Path(__file__).resolve().parent / "src" / "data" / "output" / CITY / "model"
 LENGTH_COLUMN = "laenge [km]"
+ON_STREET_POI_COLUMN = "On-street PoI Gruppe Dienstleistung, Einzelhandel, Gastronomie: Anzahl"
 PER_LENGTH_FACTOR = 10.0
 
 # Each unique model name creates model_<name> and PV_<name> automatically.
@@ -42,7 +43,7 @@ MODELS = {
             },
         },
     },
-    "poi": {
+    "buffer_poi": {
         "intercept": 6.923,
         "variables": {
             "service_retail_gastronomy": {
@@ -57,6 +58,22 @@ MODELS = {
             },
         },
     },
+    "on_street_poi": {
+        "intercept": 7.186,
+        "variables": {
+            "distance_to_kita": {
+                "source_col": "Entfernung Kita",
+                "coefficient": 0.0006,
+                "transform": "none",
+            },
+            "service_retail_gastronomy": {
+                "source_col": ON_STREET_POI_COLUMN,
+                "coefficient": 0.105,
+                "transform": "per_length",
+            },
+        },
+    },
+
 }
 
 
@@ -236,9 +253,9 @@ def prepare_variable(gdf, variable_name, settings):
     raise ValueError(f"Unknown transformation: {transform}")
 
 
-def calculate_pedestrian_volume(gdf, selected=None):
+def calculate_pedestrian_volume(gdf, selected=None, *, on_street_poi_per_length=False):
     gdf = normalize_identity(gdf)
-    selected = list(MODELS) if selected is None else list(dict.fromkeys(selected))
+    selected = ["closeness", "buffer_poi"] if selected is None else list(dict.fromkeys(selected))
     if not selected or any(name not in MODELS for name in selected):
         raise ValueError("Select at least one defined model.")
     output = gdf.copy()
@@ -250,6 +267,8 @@ def calculate_pedestrian_volume(gdf, selected=None):
         model = MODELS[name]
         eta = pd.Series(model["intercept"], index=output.index, dtype=float)
         for variable, settings in model["variables"].items():
+            if on_street_poi_per_length and settings["source_col"] == ON_STREET_POI_COLUMN:
+                settings = {**settings, "transform": "per_length"}
             values = prepare_variable(output, variable, settings)
             output[f"model_{name}_{variable}"] = values
             eta += settings["coefficient"] * values
@@ -305,6 +324,23 @@ def save_model_layers(output, selected, output_path):
     return output_path
 
 
+def attach_on_street_poi_counts(network, path):
+    """Read the collector output and align its predictor to the model network."""
+    if not path.is_file():
+        raise FileNotFoundError(
+            f"On-street POI input is missing: {path}. "
+            "Run on_street_poi_collection.py for this network or pass --on-street-pois."
+        )
+    counts = normalize_identity(gpd.read_file(path, layer="pedestrian_model_network"))
+    positions = geometry_positions(network, counts)
+    ordered = counts.iloc[positions]
+    if not np.array_equal(network.segment_id.to_numpy(), ordered.segment_id.to_numpy()):
+        raise ValueError("On-street POI input has different segment IDs.")
+    if ON_STREET_POI_COLUMN not in ordered:
+        raise ValueError(f"On-street POI input lacks {ON_STREET_POI_COLUMN!r}.")
+    return network.assign(**{ON_STREET_POI_COLUMN: ordered[ON_STREET_POI_COLUMN].to_numpy()})
+
+
 def load_model_network(path, sdna_path=None, sdna_layer=None):
     """Import and validate manual sDNA results before fitting any predictions."""
     network = gpd.read_file(path, layer="pedestrian_model_network")
@@ -346,10 +382,20 @@ def load_model_network(path, sdna_path=None, sdna_layer=None):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--version", default="1.0")
-    parser.add_argument("--models", nargs="+", choices=list(MODELS), default=list(MODELS))
+    parser.add_argument(
+        "--models", nargs="+", choices=list(MODELS), default=["closeness", "buffer_poi"],
+        help="Select models to run (default: closeness buffer_poi)",
+    )
+    parser.add_argument("--on-street-pois", type=Path, help="Optional on-street POI GeoPackage path")
+    parser.add_argument(
+        "--on-street-poi-per-length", action="store_true",
+        help="Divide on-street POI counts by segment length in km times 10",
+    )
     parser.add_argument("--sdna-results", type=Path, help="Optional custom path to the manual sDNA export")
     parser.add_argument("--layer", help="sDNA layer name; auto-select centrality_output or the only spatial layer")
     args = parser.parse_args()
+    if args.on_street_poi_per_length and "on_street_poi" not in args.models:
+        parser.error("--on-street-poi-per-length requires selecting on_street_poi")
     if not re.fullmatch(r"\d+\.\d+", args.version):
         parser.error("--version must be major.minor, e.g. 1.0")
     path = MODEL_DIR / f"pedestrian_model_network_{CITY}_v{args.version}.gpkg"
@@ -375,7 +421,14 @@ def main():
                 f"to {MODEL_DIR / f'centrality_output_{CITY}_v{args.version}.gpkg'} "
                 "(layer centrality_output), or pass --sdna-results and --layer."
             )
-    output = calculate_pedestrian_volume(network, args.models)
+    if "on_street_poi" in args.models and (
+        args.on_street_pois is not None or ON_STREET_POI_COLUMN not in network
+    ):
+        poi_path = args.on_street_pois or path.with_name(f"{path.stem}_on_street_pois.gpkg")
+        network = attach_on_street_poi_counts(network, poi_path)
+    output = calculate_pedestrian_volume(
+        network, args.models, on_street_poi_per_length=args.on_street_poi_per_length
+    )
     result_path = MODEL_DIR / f"pedestrian_volume_{CITY}_v{args.version}.gpkg"
     save_model_layers(output, args.models, result_path)
     print(f"Saved model layers and model_comparison: {result_path}")
