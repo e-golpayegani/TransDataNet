@@ -1,12 +1,14 @@
 from pathlib import Path
 
 import geopandas as gpd
+
+from osm_tags import NODE_TAGS, WAY_TAGS, encode_tags, merge_tags
 import pandas as pd
 import networkx as nx # creates graph components
 from shapely.ops import unary_union, linemerge # merge line geometries
 
 # ============================================================
-# 03_create_j2j_detailed_network.py
+# 04_create_j2j_detailed_network.py
 #
 # Level 3A: J2J-Detailed Network
 #
@@ -27,7 +29,7 @@ from shapely.ops import unary_union, linemerge # merge line geometries
 CITY = "Dresden"
 
 DATA_ROOT = Path(
-    r"Z:\_Public\Promotionen\Golpayegani\Paper3\03_OSM_Network_Simplification\GIS_Data"
+    r"Z:\_Public\Promotionen\Golpayegani\Paper3\03_Network\GIS_Data"
 )
 
 CITY_DIR = DATA_ROOT / CITY
@@ -154,6 +156,8 @@ def build_output_row(j2j_id, group, edge_type, start_junction_id, end_junction_i
         "j2j_id": j2j_id,
         # Original OSM way IDs are provenance, not additional crash assignments.
         "osmid": unique_join(group["osmid"]),
+        NODE_TAGS: encode_tags(merge_tags(group[NODE_TAGS])),
+        WAY_TAGS: encode_tags(merge_tags(group[WAY_TAGS])),
         "edge_type": edge_type,
         "start_junction_id": start_junction_id,
         "end_junction_id": end_junction_id,

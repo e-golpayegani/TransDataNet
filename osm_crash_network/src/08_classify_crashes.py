@@ -9,7 +9,7 @@ import geopandas as gpd
 import pandas as pd
 
 # ============================================================
-# 07_classify_crashes.py
+# 08_classify_crashes.py
 #
 # Purpose:
 # 1. Load crash shapefiles for multiple years
@@ -26,7 +26,7 @@ import pandas as pd
 CITY = "Dresden"
 
 DATA_ROOT = Path(
-    r"Z:\_Public\Promotionen\Golpayegani\Paper3\03_OSM_Network_Simplification\GIS_Data"
+    r"Z:\_Public\Promotionen\Golpayegani\Paper3\03_Network\GIS_Data"
 )
 
 CRASH_DIR = Path(r"Z:\_Public\Promotionen\Golpayegani\Paper3\02_Database\Dependent_variable\Dresden\Unfallatlas\Shape\Unfall_2022-2025")
@@ -81,7 +81,7 @@ OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 JUNCTION_GPKG = PROCESSED_DIR / f"{CITY.lower()}_junction_areas.gpkg"
 SEGMENT_GPKG = PROCESSED_DIR / f"{CITY.lower()}_level5_networks.gpkg"
 ORIGINAL_GPKG = PROCESSED_DIR / f"{CITY.lower()}_segment_network.gpkg"
-SOURCE_GPKG = PROCESSED_DIR / f"{CITY.lower()}_j2j_detailed_network_rebuilt_20261030.gpkg"
+SOURCE_GPKG = PROCESSED_DIR / f"{CITY.lower()}_j2j_detailed_network.gpkg"
 
 OUTPUT_GPKG = OUTPUT_DIR / f"{CITY.lower()}_classified_and_aggregated_crashes.gpkg"
 
@@ -422,7 +422,7 @@ def build_network_inventory(segments, junctions, source_edges, original_edges):
             "highway_values": feature.highway_values, "snap_limit_m": feature.snap_limit_m,
             "lineage_scope": "parent_level4",
             "level3_j2j_ids": serialize_ids(level3_ids), "n_level3_edges": len(level3_ids),
-            # Level 2 source_edge_id is the index assigned in script 03's debug layer.
+            # Level 2 source_edge_id is the index assigned in script 04's debug layer.
             "level2_relevant_edge_ids": serialize_ids(level2_ids), "n_level2_edges": len(level2_ids),
             "level1_edge_ids": serialize_ids(level1_ids), "n_level1_edges": len(level1_ids),
             "level0_raw_edge_ids": serialize_ids(level0_ids), "n_level0_edges": len(level0_ids),

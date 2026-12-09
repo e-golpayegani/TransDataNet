@@ -1,4 +1,7 @@
+import hashlib
+import json
 from pathlib import Path
+from unittest.mock import patch
 import osmnx as ox
 
 # ============================================================
@@ -30,7 +33,7 @@ NETWORK_TYPE = "all"
 # Change this to your own external GIS data folder.
 # Do NOT store large GeoPackage files inside the GitHub repo.
 DATA_ROOT = Path(
-    r"Z:\_Public\Promotionen\Golpayegani\Paper3\03_OSM_Network_Simplification\GIS_Data"
+    r"Z:\_Public\Promotionen\Golpayegani\Paper3\03_Network\GIS_Data"
 )
 
 # -----------------------------
@@ -46,6 +49,7 @@ RAW_DIR.mkdir(parents=True, exist_ok=True)
 # -----------------------------
 RAW_GRAPHML = RAW_DIR / f"{CITY.lower()}_raw_osm_network.graphml"
 RAW_GPKG = RAW_DIR / f"{CITY.lower()}_raw_osm_network.gpkg"
+RAW_TAG_SNAPSHOT = RAW_DIR / f"{CITY.lower()}_raw_osm_tag_snapshot.json"
 
 # -----------------------------
 # Keep useful OSM attributes
@@ -91,12 +95,35 @@ print(f"Place: {PLACE}")
 print(f"Network type: {NETWORK_TYPE}")
 print("=" * 60)
 
-G_raw = ox.graph_from_place(
-    PLACE,
-    network_type=NETWORK_TYPE,
-    simplify=False,
-    retain_all=True,
-)
+# OSMnx keeps selected tags when it builds the graph. Capture the full tag
+# dictionaries from the same Overpass responses, including cached responses.
+snapshot = {"node": {}, "way": {}}
+download_network = ox._overpass._download_overpass_network
+
+
+def capture_network_tags(*args, **kwargs):
+    for response in download_network(*args, **kwargs):
+        for element in response["elements"]:
+            element_type = element["type"]
+            if element_type in snapshot:
+                snapshot[element_type][str(element["id"])] = element.get("tags", {})
+        yield response
+
+
+with patch.object(ox._overpass, "_download_overpass_network", capture_network_tags):
+    G_raw = ox.graph_from_place(
+        PLACE,
+        network_type=NETWORK_TYPE,
+        simplify=False,
+        retain_all=True,
+    )
+
+# Bind the tag data to this graph so stage 01 can reject a mismatched snapshot.
+snapshot_bytes = json.dumps(snapshot, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+G_raw.graph["osm_tag_snapshot_sha256"] = hashlib.sha256(snapshot_bytes).hexdigest()
+pending_snapshot = RAW_TAG_SNAPSHOT.with_suffix(".pending")
+pending_snapshot.write_bytes(snapshot_bytes)
+pending_snapshot.replace(RAW_TAG_SNAPSHOT)
 
 print("Raw graph downloaded:")
 print(f"  Nodes: {len(G_raw.nodes):,}")

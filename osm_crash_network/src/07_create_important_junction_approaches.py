@@ -1,6 +1,6 @@
 """Level 5: Important junction approaches (signalized and primary/secondary).
 
-Run: python osm_crash_network/src/06_create_important_junction_approaches.py
+Run: python osm_crash_network/src/07_create_important_junction_approaches.py
 OSM evidence describes mapped signals/crossings, not verified absence in the field.
 """
 from pathlib import Path
@@ -15,10 +15,9 @@ import pandas as pd
 from shapely.geometry import Point, LineString
 from shapely.ops import substring
 
-DATA_ROOT = Path(r"Z:\_Public\Promotionen\Golpayegani\Paper3\03_OSM_Network_Simplification\GIS_Data")
+DATA_ROOT = Path(r"Z:\_Public\Promotionen\Golpayegani\Paper3\03_Network\GIS_Data")
 CITY = "Dresden"
-# This rebuilt pair matches the current 4,547-junction Level 2 dataset.
-INPUT_NETWORK_SUFFIX = "_rebuilt_20261030"
+INPUT_NETWORK_SUFFIX = ""
 CROSSWALK_EXTENSION_M = 50.0
 CENTROID_RADIUS_M = 75.0
 CROSSING_EDGE_TOLERANCE_M = 3.0
@@ -276,7 +275,7 @@ def build(data_root=DATA_ROOT, city=CITY, network_suffix=INPUT_NETWORK_SUFFIX):
     segments = gpd.read_file(processed / f"{city.lower()}_unified_street_network{network_suffix}.gpkg", layer="Level 4: unified_street_network")
     junctions = gpd.read_file(processed / f"{city.lower()}_junction_areas.gpkg", layer="junction_areas")
     source = gpd.read_file(processed / f"{city.lower()}_j2j_detailed_network{network_suffix}.gpkg", layer="Level 3A: debug_relevant_edge_classes")
-    nodes = gpd.read_file(city_dir / "raw" / f"{city.lower()}_raw_osm_network.gpkg", layer="raw_nodes")
+    nodes = gpd.read_file(city_dir / "raw" / f"{city.lower()}_raw_osm_network_attributes.gpkg", layer="raw_nodes")
     required(segments, ["level4_id", "source_edge_ids", "start_junction_id", "end_junction_id"], "Level 4")
     required(junctions, ["junction_id"], "Level 2")
     required(source, ["source_edge_id", "cu", "cv", "highway", "osmid"], "Level 3 source lineage")
@@ -350,7 +349,7 @@ def build(data_root=DATA_ROOT, city=CITY, network_suffix=INPUT_NETWORK_SUFFIX):
              "no_crossing_cut": "first outward intersection with the 75 m centroid-radius circle; oversized junction fallback is boundary exit plus 50 m",
              "short_legs": "if either requested approach reaches the opposite endpoint, keep the entire parent unchanged, with no cut or approach classification",
              "two_important_ends": "two approach parts and a middle part when cuts do not overlap; overlapping zones are partitioned without duplicate geometry",
-             "lineage": "inherited source IDs and parent_original_osm_way_ids describe the entire parent; children retain parent_level4_id",
+             "lineage": "inherited source IDs, parent_original_osm_way_ids, and OSM tag maps describe the entire parent; children retain parent_level4_id",
              "absence": "no mapped crossing or signal is not proof of real-world absence",
              "parameters": {"crosswalk_extension_m": CROSSWALK_EXTENSION_M, "centroid_radius_m": CENTROID_RADIUS_M, "crossing_source_tolerance_m": CROSSING_EDGE_TOLERANCE_M}}
     (outputs / f"{city.lower()}_level5_method.json").write_text(json.dumps(notes, indent=2), encoding="utf-8")

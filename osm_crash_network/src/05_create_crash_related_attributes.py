@@ -4,7 +4,7 @@ import geopandas as gpd
 import pandas as pd
 
 # ============================================================
-# 04_create_crash_related_attributes.py
+# 05_create_crash_related_attributes.py
 #
 # Purpose:
 # Add crash-relevant built-environment/network attributes
@@ -21,7 +21,7 @@ import pandas as pd
 CITY = "Dresden"
 
 DATA_ROOT = Path(
-    r"Z:\_Public\Promotionen\Golpayegani\Paper3\03_OSM_Network_Simplification\GIS_Data"
+    r"Z:\_Public\Promotionen\Golpayegani\Paper3\03_Network\GIS_Data"
 )
 
 CITY_DIR = DATA_ROOT / CITY
@@ -170,10 +170,10 @@ print("Counting access edges by type...")
 
 for group_name, highway_values in ACCESS_TYPE_GROUPS.items():
 
-    temp = access_join[
+    temp = access_join.loc[
         access_join["highway_list"].apply(
             lambda values: any(v in highway_values for v in values)
-        )
+        ).astype(bool)
     ].copy()
 
     counts = (

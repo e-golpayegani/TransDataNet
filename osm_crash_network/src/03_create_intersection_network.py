@@ -3,8 +3,10 @@ from pathlib import Path
 import geopandas as gpd
 import osmnx as ox
 
+from osm_tags import NODE_TAGS, WAY_TAGS, encode_tag_columns, encode_tags, merge_tags
+
 # ============================================================
-# 02_create_intersection_network.py (level_2)
+# 03_create_intersection_network.py (level_2)
 #
 # Purpose:
 # Create stricter junction areas for crash analysis.
@@ -23,7 +25,7 @@ import osmnx as ox
 CITY = "Dresden"
 
 DATA_ROOT = Path(
-    r"Z:\_Public\Promotionen\Golpayegani\Paper3\03_OSM_Network_Simplification\GIS_Data"
+    r"Z:\_Public\Promotionen\Golpayegani\Paper3\03_Network\GIS_Data"
 )
 
 JUNCTION_BUFFER_METERS = 25
@@ -80,7 +82,7 @@ print("=" * 60)
 if not SEGMENT_GRAPHML.exists():
     raise FileNotFoundError(
         f"Segment GraphML not found:\n{SEGMENT_GRAPHML}\n"
-        "Run 01_create_segment_network.py first."
+        "Run 02_create_segment_network.py first."
     )
 
 # -----------------------------
@@ -91,8 +93,8 @@ G_segment = ox.load_graphml(SEGMENT_GRAPHML)
 
 nodes, edges = ox.graph_to_gdfs(G_segment)
 
-nodes = nodes.reset_index()
-edges = edges.reset_index()
+nodes = encode_tag_columns(nodes.reset_index())
+edges = encode_tag_columns(edges.reset_index())
 
 # -----------------------------
 # Helper function
@@ -197,6 +199,18 @@ junction_areas["buffer_m"] = JUNCTION_BUFFER_METERS
 junction_areas["min_relevant_connections"] = MIN_RELEVANT_CONNECTIONS
 junction_areas["analysis_level"] = "junction_area"
 junction_areas["area_m2"] = junction_areas.geometry.area
+
+# Use original nodes and edges so tags from inside the junction survive
+# segment simplification and the later removal of internal junction edges.
+raw_gpkg = CITY_DIR / "raw" / f"{CITY.lower()}_raw_osm_network_attributes.gpkg"
+for layer, column, predicate in [
+    ("raw_nodes", NODE_TAGS, "intersects"),
+    ("raw_edges", WAY_TAGS, "covered_by"),
+]:
+    originals = gpd.read_file(raw_gpkg, layer=layer, columns=[column]).to_crs(junction_areas.crs)
+    members = gpd.sjoin(originals, junction_areas[["junction_id", "geometry"]], predicate=predicate)
+    tags = members.groupby("junction_id")[column].agg(lambda values: encode_tags(merge_tags(values)))
+    junction_areas[column] = junction_areas["junction_id"].map(tags).fillna("{}")
 
 print(f"Final junction areas: {len(junction_areas):,}")
 

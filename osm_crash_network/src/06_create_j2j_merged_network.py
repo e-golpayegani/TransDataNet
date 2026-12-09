@@ -3,6 +3,8 @@ from itertools import combinations # generates every possible pair of edges with
 import math
 
 import geopandas as gpd
+
+from osm_tags import NODE_TAGS, WAY_TAGS, encode_tags, merge_tags
 #import networkx as nx
 import pandas as pd
 from shapely.geometry import LineString , MultiLineString # creates Level 4 centerlines. stores tested pairs in the diagnostics layer.
@@ -10,7 +12,7 @@ from shapely.ops import linemerge # tries to convert multipart lines into a sing
 
 
 # ============================================================
-# 05_create_unified_street_network.py
+# 06_create_j2j_merged_network.py
 #
 # Level 4: Unified Street Network
 #
@@ -40,7 +42,7 @@ CITY = "Dresden"
 
 DATA_ROOT = Path(
     r"Z:\_Public\Promotionen\Golpayegani\Paper3"
-    r"\03_OSM_Network_Simplification\GIS_Data"
+    r"\03_Network\GIS_Data"
 )
 
 # Parallel-carriageway detection thresholds
@@ -664,6 +666,8 @@ def aggregate_level4_row(
         "level4_id": level4_id,
         # Deduplicate source way IDs when carriageways merge; keep one Level 4 row.
         "osmid": unique_join(group["osmid"]),
+        NODE_TAGS: encode_tags(merge_tags(group[NODE_TAGS])),
+        WAY_TAGS: encode_tags(merge_tags(group[WAY_TAGS])),
         "merge_status": merge_status,
         "n_carriageways": len(group),
         "source_j2j_ids": source_j2j_ids,
@@ -824,8 +828,8 @@ missing_columns = (
 if missing_columns:
     raise KeyError(
         "The Level 3A layer is missing required columns: "
-        f"{sorted(missing_columns)}. Regenerate Level 3 with script 03 "
-        "(and script 04 if using its enriched layer) before running script 05."
+        f"{sorted(missing_columns)}. Regenerate Level 3 with script 04 "
+        "(and script 05 if using its enriched layer) before running script 06."
     )
 
 if j2j.crs is None:
