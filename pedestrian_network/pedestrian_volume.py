@@ -32,7 +32,7 @@ PER_LENGTH_FACTOR = 10.0
 # Each unique model name creates model_<name> and PV_<name> automatically.
 # Add any number of fitted POI models here, each with its own intercept/variables.
 MODELS = {
-    "closeness": {
+    "Model_1": {
         "requires_sdna": True,
         "intercept": 6.263,
         "variables": {
@@ -43,7 +43,7 @@ MODELS = {
             },
         },
     },
-    "buffer_poi": {
+    "Model_2": {
         "intercept": 6.923,
         "variables": {
             "service_retail_gastronomy": {
@@ -58,7 +58,7 @@ MODELS = {
             },
         },
     },
-    "on_street_poi": {
+    "Model_3": {
         "intercept": 7.186,
         "variables": {
             "distance_to_kita": {
@@ -73,7 +73,26 @@ MODELS = {
             },
         },
     },
-
+    "Model_4": {
+        "intercept": 6.694,
+        "variables": {
+            "service_retail_gastronomy": {
+                "source_col": "Dienstleistung, Einzelhandel, Gastronomie: Anzahl",
+                "coefficient": 0.007,
+                "transform": "per_length",
+            },
+            "tram_stops": {
+                "source_col": "Strassenbahnhaltestelle: Anzahl",
+                "coefficient": 0.112,
+                "transform": "per_length",
+            },
+            "on_street_gastronomy": {
+                "source_col": "On-street PoI Klasse Gastronomie: Anzahl",
+                "coefficient": 0.221,
+                "transform": "per_length",
+            },
+        },
+    },
 }
 
 
@@ -255,7 +274,7 @@ def prepare_variable(gdf, variable_name, settings):
 
 def calculate_pedestrian_volume(gdf, selected=None, *, on_street_poi_per_length=False):
     gdf = normalize_identity(gdf)
-    selected = ["closeness", "buffer_poi"] if selected is None else list(dict.fromkeys(selected))
+    selected = ["Model_1", "Model_2"] if selected is None else list(dict.fromkeys(selected))
     if not selected or any(name not in MODELS for name in selected):
         raise ValueError("Select at least one defined model.")
     output = gdf.copy()
@@ -324,8 +343,8 @@ def save_model_layers(output, selected, output_path):
     return output_path
 
 
-def attach_on_street_poi_counts(network, path):
-    """Read the collector output and align its predictor to the model network."""
+def attach_on_street_poi_counts(network, path, columns=(ON_STREET_POI_COLUMN,)):
+    """Read the collector output and align its predictors to the model network."""
     if not path.is_file():
         raise FileNotFoundError(
             f"On-street POI input is missing: {path}. "
@@ -336,9 +355,10 @@ def attach_on_street_poi_counts(network, path):
     ordered = counts.iloc[positions]
     if not np.array_equal(network.segment_id.to_numpy(), ordered.segment_id.to_numpy()):
         raise ValueError("On-street POI input has different segment IDs.")
-    if ON_STREET_POI_COLUMN not in ordered:
-        raise ValueError(f"On-street POI input lacks {ON_STREET_POI_COLUMN!r}.")
-    return network.assign(**{ON_STREET_POI_COLUMN: ordered[ON_STREET_POI_COLUMN].to_numpy()})
+    for column in columns:
+        if column not in ordered:
+            raise ValueError(f"On-street POI input lacks {column!r}.")
+    return network.assign(**{column: ordered[column].to_numpy() for column in columns})
 
 
 def load_model_network(path, sdna_path=None, sdna_layer=None):
@@ -383,8 +403,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--version", default="1.0")
     parser.add_argument(
-        "--models", nargs="+", choices=list(MODELS), default=["closeness", "buffer_poi"],
-        help="Select models to run (default: closeness buffer_poi)",
+        "--models", nargs="+", choices=list(MODELS), default=["Model_1", "Model_2"],
+        help="Select models to run (default: Model_1 Model_2)",
     )
     parser.add_argument("--on-street-pois", type=Path, help="Optional on-street POI GeoPackage path")
     parser.add_argument(
@@ -394,8 +414,14 @@ def main():
     parser.add_argument("--sdna-results", type=Path, help="Optional custom path to the manual sDNA export")
     parser.add_argument("--layer", help="sDNA layer name; auto-select centrality_output or the only spatial layer")
     args = parser.parse_args()
-    if args.on_street_poi_per_length and "on_street_poi" not in args.models:
-        parser.error("--on-street-poi-per-length requires selecting on_street_poi")
+    on_street_columns = sorted({
+        predictor["source_col"]
+        for name in args.models
+        for predictor in MODELS[name]["variables"].values()
+        if predictor["source_col"].startswith("On-street PoI ")
+    })
+    if args.on_street_poi_per_length and not on_street_columns:
+        parser.error("--on-street-poi-per-length requires a model with on-street POIs")
     if not re.fullmatch(r"\d+\.\d+", args.version):
         parser.error("--version must be major.minor, e.g. 1.0")
     path = MODEL_DIR / f"pedestrian_model_network_{CITY}_v{args.version}.gpkg"
@@ -421,11 +447,13 @@ def main():
                 f"to {MODEL_DIR / f'centrality_output_{CITY}_v{args.version}.gpkg'} "
                 "(layer centrality_output), or pass --sdna-results and --layer."
             )
-    if "on_street_poi" in args.models and (
-        args.on_street_pois is not None or ON_STREET_POI_COLUMN not in network
-    ):
+    columns_to_load = [
+        column for column in on_street_columns
+        if args.on_street_pois is not None or column not in network
+    ]
+    if columns_to_load:
         poi_path = args.on_street_pois or path.with_name(f"{path.stem}_on_street_pois.gpkg")
-        network = attach_on_street_poi_counts(network, poi_path)
+        network = attach_on_street_poi_counts(network, poi_path, columns_to_load)
     output = calculate_pedestrian_volume(
         network, args.models, on_street_poi_per_length=args.on_street_poi_per_length
     )
