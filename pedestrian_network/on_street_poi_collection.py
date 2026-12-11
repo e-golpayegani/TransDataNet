@@ -8,7 +8,7 @@ import pandas as pd
 from centrality import CITY, CITY_DIR, find_latest_street_network
 from src.utils.load_data import find_geo_packages, poi_key_value_df
 
-BUFFER_DISTANCE_M = 40
+BUFFER_DISTANCE_M = 20
 MODEL_LAYER = "pedestrian_model_network"
 
 
