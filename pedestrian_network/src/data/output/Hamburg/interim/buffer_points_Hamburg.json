@@ -1,7 +1,7 @@
 {
     "filename": "buffer_points_Hamburg",
-    "creation_date": "2024-06-03T22:53:37.075089",
-    "version": null,
+    "creation_date": "2026-11-30T11:57:53.601612",
+    "version": "",
     "stage": "interim",
     "description": "Description of the contents",
     "used in function:": "create_street_net_and_intersection_gpkg"
